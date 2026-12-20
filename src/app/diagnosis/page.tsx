@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { track } from "@/lib/analytics";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { useDiagnosisStore } from "@/store/diagnosisStore";
@@ -97,6 +98,12 @@ export default function DiagnosisPage() {
 
   useEffect(() => cancelAutoAdvance, [cancelAutoAdvance]);
 
+  useEffect(() => {
+    if (userProfile && step === "questions" && questions[currentQuestionIndex]) {
+      void track(`q${currentQuestionIndex + 1}`);
+    }
+  }, [userProfile, step, currentQuestionIndex]);
+
   if (!userProfile) return null;
 
   const currentQuestion = questions[currentQuestionIndex];
@@ -137,6 +144,7 @@ export default function DiagnosisPage() {
     cancelAutoAdvance();
     if (firstMissing !== -1) return;
     calculateResult();
+    void track("complete");
   };
 
   if (step === "loading") {

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useDiagnosisStore } from "@/store/diagnosisStore";
 import { UserProfile } from "@/types/diagnosis";
+import { track } from "@/lib/analytics";
 import { useRouter } from "next/navigation";
 
 const INDUSTRIES = [
@@ -39,6 +40,10 @@ export default function HomePage() {
   const router = useRouter();
   const { setUserProfile } = useDiagnosisStore();
 
+  useEffect(() => {
+    void track("view");
+  }, []);
+
   const [form, setForm] = useState({
     currentRole: "",
     currentSalary: "",
@@ -53,6 +58,7 @@ export default function HomePage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const toggleSkill = (skill: string) => {
+    void track("input");
     setForm((prev) => ({
       ...prev,
       skills: prev.skills.includes(skill)
@@ -86,6 +92,7 @@ export default function HomePage() {
     };
 
     setUserProfile(profile);
+    void track("start");
     router.push("/diagnosis");
   };
 
@@ -203,6 +210,7 @@ export default function HomePage() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.15 }}
+          onChangeCapture={() => void track("input")}
           onSubmit={handleSubmit}
           className="glass-card p-6 sm:p-8 space-y-6"
         >

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { resetFlow, track } from "@/lib/analytics";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -51,6 +52,10 @@ export default function ResultPage() {
       router.push("/");
     }
   }, [result, router]);
+
+  useEffect(() => {
+    if (result && userProfile) void track("result");
+  }, [result, userProfile]);
 
   if (!result || !userProfile) return null;
 
@@ -696,6 +701,7 @@ export default function ResultPage() {
               <p className="text-gray-300 text-sm leading-relaxed mb-5">{text}</p>
               <motion.a
                 href={CONSULTATION_URL}
+                onClick={() => void track("booking")}
                 target="_blank"
                 rel="noopener noreferrer"
                 whileHover={{ scale: 1.02 }}
@@ -754,6 +760,7 @@ export default function ResultPage() {
         <div className="text-center pb-4">
           <button
             onClick={() => {
+              resetFlow();
               reset();
               router.push("/");
             }}
