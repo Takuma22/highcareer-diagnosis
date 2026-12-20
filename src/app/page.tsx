@@ -133,7 +133,7 @@ export default function HomePage() {
             initial={{ opacity: 0, y: -24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7 }}
-            className="max-w-2xl mx-auto"
+            className="max-w-3xl mx-auto"
           >
             {/* Badge */}
             <div className="inline-flex items-center gap-2 mb-6">
@@ -151,9 +151,8 @@ export default function HomePage() {
             </div>
 
             {/* Headline */}
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black leading-tight mb-4 tracking-tight">
-              <span className="text-white">ハイキャリア</span>
-              <span className="gradient-text">転職適性診断</span>
+            <h1 className="gradient-text mx-auto mb-2 w-fit whitespace-nowrap text-4xl sm:text-5xl lg:text-6xl font-black leading-tight tracking-tight">
+              ハイキャリア<br className="sm:hidden" />転職適性診断
             </h1>
 
             {/* Sub headline */}

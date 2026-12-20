@@ -85,6 +85,9 @@ export const useDiagnosisStore = create<DiagnosisStore>((set, get) => ({
   calculateResult: () => {
     const { answers, userProfile } = get();
 
+    const answeredIds = new Set(answers.map((answer) => answer.questionId));
+    if (questions.some((question) => !answeredIds.has(question.id))) return;
+
     // 軸ごとに回答を集計し、絶対スコア(0-100)を算出
     // score = sum(value * weight) / sum(5 * weight) * 100
     const axisBuckets: Record<number, { value: number; weight: number }[]> = {

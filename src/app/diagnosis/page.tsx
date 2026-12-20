@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { useDiagnosisStore } from "@/store/diagnosisStore";
 import { questions } from "@/lib/questions";
 import { AnswerValue } from "@/types/diagnosis";
@@ -88,33 +88,54 @@ export default function DiagnosisPage() {
 
   const autoAdvanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const cancelAutoAdvance = useCallback(() => {
+    if (autoAdvanceTimer.current !== null) {
+      clearTimeout(autoAdvanceTimer.current);
+      autoAdvanceTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelAutoAdvance, [cancelAutoAdvance]);
+
   if (!userProfile) return null;
 
   const currentQuestion = questions[currentQuestionIndex];
   const currentAnswer = answers.find((a) => a.questionId === currentQuestion.id);
-  const progress = ((currentQuestionIndex + 1) / questions.length) * 100;
-  const answeredCount = answers.length;
-  const remaining = questions.length - currentQuestionIndex - 1;
+  const answeredIds = new Set(answers.map((answer) => answer.questionId));
+  const firstMissing = questions.findIndex((question) => !answeredIds.has(question.id));
+  const answeredCount = questions.filter((question) => answeredIds.has(question.id)).length;
+  const remaining = questions.length - answeredCount;
+  const progress = (answeredCount / questions.length) * 100;
   const catStyle = categoryColors[currentQuestion.category] ?? categoryColors.mindset;
 
+  const isCurrentQuestion = () => {
+    const state = useDiagnosisStore.getState();
+    return state.step === "questions" && state.currentQuestionIndex === currentQuestionIndex;
+  };
+
+  const navigate = (move: () => void) => {
+    if (!isCurrentQuestion()) return;
+    cancelAutoAdvance();
+    move();
+  };
+
   const handleAnswer = (value: AnswerValue) => {
+    if (!isCurrentQuestion()) return;
+    if (autoAdvanceTimer.current !== null && currentAnswer?.value === value) return;
+
+    cancelAutoAdvance();
     answerQuestion(currentQuestion.id, value);
-    if (currentQuestionIndex < questions.length - 1) {
-      if (autoAdvanceTimer.current) {
-        clearTimeout(autoAdvanceTimer.current);
-      }
+    if (currentQuestionIndex < questions.length - 1 && remaining > (currentAnswer ? 0 : 1)) {
       autoAdvanceTimer.current = setTimeout(() => {
-        goToNextQuestion();
         autoAdvanceTimer.current = null;
+        if (isCurrentQuestion()) goToNextQuestion();
       }, 400);
     }
   };
 
   const handleFinish = () => {
-    if (answeredCount < questions.length * 0.8) {
-      alert("全問中80%以上の回答が必要です。未回答の問題に戻ってください。");
-      return;
-    }
+    cancelAutoAdvance();
+    if (firstMissing !== -1) return;
     calculateResult();
   };
 
@@ -191,7 +212,7 @@ export default function DiagnosisPage() {
                 className="text-4xl font-black leading-none"
                 style={{ color: "#e2b55a" }}
               >
-                {currentQuestionIndex + 1}
+                {answeredCount}
               </span>
               <span className="text-gray-600 text-lg font-medium">
                 / {questions.length}
@@ -231,135 +252,128 @@ export default function DiagnosisPage() {
         </div>
 
         {/* ===== QUESTION CARD ===== */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentQuestion.id}
-            initial={{ opacity: 0, x: 30 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -30 }}
-            transition={{ duration: 0.22 }}
-            className="glass-card p-5 sm:p-7"
-          >
-            {/* Question header: badge + number */}
-            <div className="flex items-center justify-between mb-5">
-              <span
-                className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border"
-                style={{
-                  background: catStyle.bg,
-                  borderColor: catStyle.border,
-                  color: catStyle.text,
-                }}
-              >
-                {categoryLabels[currentQuestion.category]}
-              </span>
-              <span
-                className="text-xs font-black px-3 py-1 rounded-full"
-                style={{
-                  background: "rgba(226,181,90,0.1)",
-                  color: "#e2b55a",
-                  border: "1px solid rgba(226,181,90,0.25)",
-                }}
-              >
-                Q{currentQuestionIndex + 1}
-              </span>
-            </div>
+        <div
+          key={currentQuestion.id}
+          className="glass-card p-5 sm:p-7"
+        >
+          {/* Question header: badge + number */}
+          <div className="flex items-center justify-between mb-5">
+            <span
+              className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border"
+              style={{
+                background: catStyle.bg,
+                borderColor: catStyle.border,
+                color: catStyle.text,
+              }}
+            >
+              {categoryLabels[currentQuestion.category]}
+            </span>
+            <span
+              className="text-xs font-black px-3 py-1 rounded-full"
+              style={{
+                background: "rgba(226,181,90,0.1)",
+                color: "#e2b55a",
+                border: "1px solid rgba(226,181,90,0.25)",
+              }}
+            >
+              Q{currentQuestionIndex + 1}
+            </span>
+          </div>
 
-            {/* Question text */}
-            <h2 className="text-base sm:text-lg font-bold text-white mb-6 leading-relaxed">
-              {currentQuestion.text}
-            </h2>
+          {/* Question text */}
+          <h2 className="text-base sm:text-lg font-bold text-white mb-6 leading-relaxed">
+            {currentQuestion.text}
+          </h2>
 
-            {/* ===== DESKTOP: 横並び5ボタン ===== */}
-            <div className="hidden sm:flex gap-2 mb-2">
-              {likertOptions.map((option) => {
-                const isSelected = currentAnswer?.value === option.value;
-                const active = likertActiveStyle[option.value];
-                return (
-                  <motion.button
-                    key={option.value}
-                    whileHover={{ scale: 1.04, y: -1 }}
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => handleAnswer(option.value)}
-                    className="flex-1 py-3 px-2 rounded-xl border text-center text-xs font-medium transition-all"
+          {/* ===== DESKTOP: 横並び5ボタン ===== */}
+          <div className="hidden sm:flex gap-2 mb-2">
+            {likertOptions.map((option) => {
+              const isSelected = currentAnswer?.value === option.value;
+              const active = likertActiveStyle[option.value];
+              return (
+                <button
+                  key={option.value}
+                  aria-pressed={isSelected}
+                  onClick={() => handleAnswer(option.value)}
+                  className="flex-1 py-3 px-2 rounded-xl border text-center text-xs font-medium touch-manipulation transition-colors duration-100"
+                  style={
+                    isSelected
+                      ? {
+                          background: active.bg,
+                          borderColor: active.border,
+                          color: active.text,
+                          boxShadow: `0 0 16px ${active.border}40`,
+                        }
+                      : {
+                          background: "rgba(255,255,255,0.03)",
+                          borderColor: "rgba(255,255,255,0.08)",
+                          color: "#9ca3af",
+                        }
+                  }
+                >
+                  <div className="text-lg font-black mb-1">{option.value}</div>
+                  <div className="leading-tight text-[10px]">{option.shortLabel}</div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="hidden sm:flex justify-between text-[10px] text-gray-600 mb-1 px-1">
+            <span>← とても当てはまる</span>
+            <span>全く当てはまらない →</span>
+          </div>
+
+          {/* ===== MOBILE: 縦並び5ボタン ===== */}
+          <div className="flex sm:hidden flex-col gap-2.5">
+            {likertOptions.map((option) => {
+              const isSelected = currentAnswer?.value === option.value;
+              const active = likertActiveStyle[option.value];
+              return (
+                <button
+                  key={option.value}
+                  aria-pressed={isSelected}
+                  onClick={() => handleAnswer(option.value)}
+                  className="w-full py-4 px-4 rounded-xl border text-left font-medium touch-manipulation transition-colors duration-100 flex items-center gap-3"
+                  style={
+                    isSelected
+                      ? {
+                          background: active.bg,
+                          borderColor: active.border,
+                          color: active.text,
+                          boxShadow: `0 0 16px ${active.border}30`,
+                        }
+                      : {
+                          background: "rgba(255,255,255,0.03)",
+                          borderColor: "rgba(255,255,255,0.07)",
+                          color: "#9ca3af",
+                        }
+                  }
+                >
+                  <span
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-black flex-shrink-0"
                     style={
                       isSelected
-                        ? {
-                            background: active.bg,
-                            borderColor: active.border,
-                            color: active.text,
-                            boxShadow: `0 0 16px ${active.border}40`,
-                          }
-                        : {
-                            background: "rgba(255,255,255,0.03)",
-                            borderColor: "rgba(255,255,255,0.08)",
-                            color: "#9ca3af",
-                          }
+                        ? { background: "rgba(255,255,255,0.15)", color: active.text }
+                        : { background: "rgba(255,255,255,0.06)", color: "#6b7280" }
                     }
                   >
-                    <div className="text-lg font-black mb-1">{option.value}</div>
-                    <div className="leading-tight text-[10px]">{option.shortLabel}</div>
-                  </motion.button>
-                );
-              })}
-            </div>
-            <div className="hidden sm:flex justify-between text-[10px] text-gray-600 mb-1 px-1">
-              <span>← とても当てはまる</span>
-              <span>全く当てはまらない →</span>
-            </div>
-
-            {/* ===== MOBILE: 縦並び5ボタン ===== */}
-            <div className="flex sm:hidden flex-col gap-2.5">
-              {likertOptions.map((option) => {
-                const isSelected = currentAnswer?.value === option.value;
-                const active = likertActiveStyle[option.value];
-                return (
-                  <motion.button
-                    key={option.value}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => handleAnswer(option.value)}
-                    className="w-full py-4 px-4 rounded-xl border text-left font-medium transition-all flex items-center gap-3"
-                    style={
-                      isSelected
-                        ? {
-                            background: active.bg,
-                            borderColor: active.border,
-                            color: active.text,
-                            boxShadow: `0 0 16px ${active.border}30`,
-                          }
-                        : {
-                            background: "rgba(255,255,255,0.03)",
-                            borderColor: "rgba(255,255,255,0.07)",
-                            color: "#9ca3af",
-                          }
-                    }
-                  >
-                    <span
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-black flex-shrink-0"
-                      style={
-                        isSelected
-                          ? { background: "rgba(255,255,255,0.15)", color: active.text }
-                          : { background: "rgba(255,255,255,0.06)", color: "#6b7280" }
-                      }
-                    >
-                      {option.value}
+                    {option.value}
+                  </span>
+                  <span className="text-sm">{option.label}</span>
+                  {isSelected && (
+                    <span className="ml-auto text-xs font-bold" style={{ color: active.text }}>
+                      ✓
                     </span>
-                    <span className="text-sm">{option.label}</span>
-                    {isSelected && (
-                      <span className="ml-auto text-xs font-bold" style={{ color: active.text }}>
-                        ✓
-                      </span>
-                    )}
-                  </motion.button>
-                );
-              })}
-            </div>
-          </motion.div>
-        </AnimatePresence>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* ===== NAVIGATION ===== */}
         <div className="flex items-center justify-between mt-5">
           <button
-            onClick={goToPreviousQuestion}
+            onClick={() => navigate(goToPreviousQuestion)}
             disabled={currentQuestionIndex === 0}
             className="px-5 py-2.5 rounded-xl border transition-all text-sm font-medium disabled:opacity-20 disabled:cursor-not-allowed"
             style={{
@@ -371,9 +385,9 @@ export default function DiagnosisPage() {
             ← 前へ
           </button>
 
-          {currentQuestionIndex < questions.length - 1 ? (
+          {remaining > 0 && currentQuestionIndex < questions.length - 1 ? (
             <button
-              onClick={goToNextQuestion}
+              onClick={() => navigate(goToNextQuestion)}
               className="px-5 py-2.5 rounded-xl border transition-all text-sm font-medium"
               style={{
                 background: "rgba(255,255,255,0.04)",
@@ -383,6 +397,17 @@ export default function DiagnosisPage() {
             >
               次へ →
             </button>
+          ) : remaining > 0 ? (
+            firstMissing === currentQuestionIndex ? (
+              <span className="text-sm text-[#e2b55a]">回答を選んでください</span>
+            ) : (
+              <button
+                className="px-4 py-2.5 rounded-xl border border-[#e2b55a] text-[#e2b55a] text-sm"
+                onClick={() => navigate(() => useDiagnosisStore.setState({ currentQuestionIndex: firstMissing }))}
+              >
+                未回答のQ{firstMissing + 1}へ →
+              </button>
+            )
           ) : (
             <motion.button
               whileHover={{ scale: 1.03 }}
@@ -404,15 +429,8 @@ export default function DiagnosisPage() {
             return (
               <button
                 key={q.id}
-                onClick={() => {
-                  const store = useDiagnosisStore.getState();
-                  const diff = i - store.currentQuestionIndex;
-                  if (diff > 0) {
-                    for (let j = 0; j < diff; j++) store.goToNextQuestion();
-                  } else {
-                    for (let j = 0; j < -diff; j++) store.goToPreviousQuestion();
-                  }
-                }}
+                aria-label={`設問${i + 1}へ`}
+                onClick={() => navigate(() => useDiagnosisStore.setState({ currentQuestionIndex: i }))}
                 className="rounded-full transition-all"
                 style={{
                   width: isCurrent ? "20px" : "8px",
